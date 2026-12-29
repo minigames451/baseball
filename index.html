@@ -19,7 +19,7 @@ button{background:#ffc531;border:0;font-weight:700;cursor:pointer}
 <div id="menu" class="box"><h1>방구석 KBO 3D</h1>
 <div id="setup"><p id="mine"></p><input id="name" placeholder="이름" maxlength="8"><input id="num" type="number" min="0" max="99" placeholder="등번호 (0~99)">
 <select id="team"></select><button id="start">게임 시작</button></div>
-<div id="modes" class="hide"><button data-m="2">1 vs 1 방 만들기</button><button data-m="4">2 vs 2 방 만들기</button>
+<div id="modes" class="hide"><div id="shop"></div><select id="level"><option value="0">AI 쉬움</option><option value="1" selected>AI 보통</option><option value="3">AI 어려움</option></select><button id="ai">AI와 대결</button><button data-m="2">1 vs 1 방 만들기</button><button data-m="4">2 vs 2 방 만들기</button>
 <input id="code" placeholder="방 코드 5자리" maxlength="5"><button id="join">방 입장</button></div>
 <div id="lobby"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -32,50 +32,56 @@ TEAMS.forEach((t,i)=>$('team').add(new Option(t[0],i)));
 // [이름, km/h, 가로 변화(m), 세로 변화(m)]
 const P=[['포심',150,0,.05],['투심',147,.15,-.08],['커터',142,-.15,-.03],['싱커',145,.2,-.2],['슬라이더',135,-.35,-.12],['스위퍼',130,-.6,0],['슬러브',128,-.4,-.3],['커브',120,-.12,-.55],['너클커브',126,-.1,-.45],['슬로커브',100,-.15,-.75],['체인지업',128,.15,-.25],['서클체인지업',126,.28,-.25],['벌컨체인지업',130,.1,-.3],['팜볼',115,0,-.4],['스플리터',137,.03,-.38],['포크',130,0,-.55],['스크루볼',122,.4,-.3],['너클볼',108,0,-.15],['이퓨스',70,0,-1.1]];
 const BASES=[[19.4,-19.4],[0,-38.8],[-19.4,-19.4],[0,0]];
-const dur=i=>18.44/(P[i][1]/3.6)*1.6; // 조작 가능하도록 실제보다 살짝 느리게
-function pitchPos(p,q){const[,,bx,by]=P[q.type],c=p*p*p;let x=(q.x-bx)*p+bx*c,y=1.8+(q.y-by-1.8)*p+by*c+.3*Math.sin(Math.PI*Math.min(p,1));
+const dur=q=>18.44/(P[q.type][1]*q.v/3.6)*2.2; // 조작 가능하도록 실제보다 살짝 느리게
+function pitchPos(p,q){const bx=P[q.type][2]*q.k,by=P[q.type][3]*q.k,c=p*p*p;let x=(q.x-bx)*p+bx*c,y=1.8+(q.y-by-1.8)*p+by*c+.3*Math.sin(Math.PI*Math.min(p,1));
 if(q.type==17){const w=.18*Math.max(0,1-p);x+=Math.sin(p*17+q.id)*w;y+=Math.cos(p*13+q.id)*w}return[x,y,-18.44*(1-p)]}
 
 /* ---------- 호스트: 모든 판정 ---------- */
 let S,peer,conns=[],conn,me=0,host=false,keys={},myInfo;
-const newP=i=>({name:String(i.name||'선수').slice(0,8),num:Math.min(99,Math.max(0,i.num|0)),team:TEAMS[i.team|0]?i.team|0:0,ab:0,h:0,hr:0,rbi:0,k:0,outs:0,np:0});
+const newP=i=>({name:String(i.name||'선수').slice(0,8),num:Math.min(99,Math.max(0,i.num|0)),team:TEAMS[i.team|0]?i.team|0:0,up:Array.from({length:7},(_,j)=>Math.max(0,Math.min(5,(i.up||[])[j]|0))),ab:0,h:0,hr:0,rbi:0,k:0,outs:0,np:0});
 function roles(){const side=s=>S.pl.map((_,i)=>i).filter(i=>i%2==s),o=side(S.half),d=side(1-S.half);
 S.bat=o[S.order[S.half]%o.length];S.pit=d[(S.inn-1)%d.length];S.fld=d.length>1?d.find(i=>i!=S.pit):-1}
 function ready(){roles();Object.assign(S,{phase:'ready',run:0,steal:0,dp:0,has:-1,thrown:0,pitch:null,ball:[0,1,-18.44],f:{[S.pit]:[0,-18.44]}});if(S.fld>=0)S.f[S.fld]=[0,-52];keys={}}
 const canSteal=()=>S.bases[1]&&!S.bases[2]?1:S.bases[0]&&!S.bases[1]?0:-1;
-function say(m,wait=1.2){const i=canSteal();if(S.steal&&S.phase=='pitch'&&i>=0&&/^(스트라이크|볼|삼진 아웃!)$/.test(m)&&S.outs<3){S.bases[i]=0;
+function say(m,wait=1.2){const i=canSteal();if(S.steal&&S.phase=='pitch'&&i>=0&&/^(스트라이크|헛스윙.*|볼|삼진 아웃!)$/.test(m)&&S.outs<3){S.bases[i]=0;
 if(Math.random()<.45+(150-P[S.pitch.type][1])*.006){S.bases[i+1]=1;m+=' · 도루 성공!'}else{S.outs++;S.pl[S.pit].outs++;m+=' · 도루 실패!'}}S.steal=0;S.msg=m;S.mid++;S.phase='pause';S.wait=wait}
 function score(n){S.score[S.half]+=n;S.line[S.half][S.inn-1]=(S.line[S.half][S.inn-1]||0)+n;S.pl[S.bat].rbi+=n}
 function advance(n,walk){let r=0;if(walk){if(S.bases[0]){if(S.bases[1]){if(S.bases[2])r++;S.bases[2]=1}S.bases[1]=1}S.bases[0]=1}
 else{const nb=[0,0,0];S.bases.forEach((v,i)=>{if(v)i+n>2?r++:nb[i+n]=1});if(n>3)r++;else if(n)nb[n-1]=1;S.bases=nb}score(r)}
 function nextBatter(){S.order[S.half]++;S.b=S.s=0}
 function out(m,adv){const p=S.pl[S.pit];p.outs++;S.outs++;if(adv&&S.outs<3){const b=[0,...S.bases.slice(0,2)];if(S.bases[2])score(1);S.bases=b}nextBatter();say(m)}
-function hit(n){const p=S.pl[S.bat];p.ab++;p.h++;if(n==4)p.hr++;advance(n);nextBatter();say(['','안타! (1루타)','2루타!','3루타!','홈런!!'][n],n==4?4:2)}
-function strike(foul){if(foul){if(S.s<2)S.s++;return say('파울',.6)}if(++S.s<3)return say('스트라이크',.6);S.pl[S.bat].ab++;S.pl[S.pit].k++;out('삼진 아웃!')}
+function hit(n){const p=S.pl[S.bat];p.ab++;p.h++;if(n==4)p.hr++;advance(n);nextBatter();say(['','안타! (1루타)','2루타!','3루타!','홈런!!'][n],n==4?3:1.5)}
+function strike(foul,txt='스트라이크'){if(foul){if(S.s<2)S.s++;return say('파울',.6)}if(++S.s<3)return say(txt,.9);S.pl[S.bat].ab++;S.pl[S.pit].k++;out('삼진 아웃!')}
 function act(i,m){if(!S||!S.pl[i])return;const q=S.pitch;
 if(m.t=='pitch'&&S.phase=='ready'&&i==S.pit&&P[m.type]){const cl=(v,a,b)=>Math.max(a,Math.min(b,+v||0));
- S.pitch={id:++S.pid,type:m.type,x:cl(m.x,-.8,.8)+(Math.random()-.5)*.07,y:cl(m.y,.1,1.6)+(Math.random()-.5)*.07};S.t=-.2;S.phase='pitch';S.pl[i].np++}
+ const u=S.pl[i].up,j=.07*(1-.17*u[4]);S.pitch={id:++S.pid,type:m.type,v:1+.04*u[3],k:1+.08*u[5],x:cl(m.x,-.8,.8)+(Math.random()-.5)*j,y:cl(m.y,.1,1.6)+(Math.random()-.5)*j};S.t=-.2;S.phase='pitch';S.pl[i].np++}
 else if(m.t=='swing'&&S.phase=='pitch'&&i==S.bat&&m.id==q.id){
- const e=(m.p-1)*dur(q.type),dx=m.x-q.x,dy=q.y-m.y,d=Math.hypot(dx,dy);
- if(m.bunt){if(!(Math.abs(e)<.2&&d<.35))return strike();if(Math.abs(dx)>.24)return S.s<2?strike(1):strike()}
- else{if(!(Math.abs(e)<.15&&d<.3))return strike();
- if(Math.abs(e)>.1||d>.24)return strike(1)}
- const pow=1-.5*Math.abs(e)/.1-.5*d/.24,a=Math.max(-.7,Math.min(.7,e*7-dx)),el=Math.max(-8,Math.min(60,14+dy*190))*Math.PI/180,v=19+pow*21;
+ const u=S.pl[i].up,c=1+.07*u[1],e=(m.p-1)*dur(q)/c,dx=(+m.x||0)/c,dy=-(+m.y||0)/c,d=Math.hypot(dx,dy),miss=()=>strike(0,e<-.08?'헛스윙 (빨라요)':e>.08?'헛스윙 (늦어요)':'헛스윙 (빗나감)');
+ if(m.bunt){if(!(Math.abs(e)<.24&&d<.38))return miss();if(Math.abs(dx)>.24)return S.s<2?strike(1):strike()}
+ else{if(!(Math.abs(e)<.2&&d<.32))return miss();
+ if(Math.abs(e)>.14||d>.25)return strike(1)}
+ const pow=Math.max(0,1-.5*Math.abs(e)/.14-.5*d/.25),a=Math.max(-.7,Math.min(.7,e*5-dx)),el=Math.max(-8,Math.min(60,14+dy*190))*Math.PI/180,v=19+pow*21+u[0]*1.2;
  const A=m.bunt?dx*2.5:a,E=m.bunt?-.1:el,W=m.bunt?8+Math.random()*4:v;S.ball=[0,q.y,0];S.v=[W*Math.cos(E)*Math.sin(A),W*Math.sin(E),-W*Math.cos(E)*Math.cos(A)];
- Object.assign(S,{phase:'live',t:0,fly:1,run:0,side:'',msg:'쳤다! F·J 연타!',mid:S.mid+1})}
-else if(m.t=='run'&&S.phase=='live'&&i==S.bat){if(S.side!=m.k){S.side=m.k;S.run+=1.15}}
+ Object.assign(S,{phase:'live',t:0,fly:1,run:0,side:'',hold:0,msg:'쳤다! F·J 연타!',mid:S.mid+1})}
+else if(m.t=='run'&&S.phase=='live'&&i==S.bat){if(S.side!=m.k){S.side=m.k;S.run+=.8*(1+.06*S.pl[i].up[2])}}
 else if(m.t=='keys'&&(i==S.pit||i==S.fld))keys[i]=[Math.sign(m.x)||0,Math.sign(m.z)||0];
 else if(m.t=='throw'&&S.phase=='live'&&S.has==i&&!S.thrown){S.thrown=m.to==2&&S.bases[0]&&S.run<27.4?2:1;S.has=-1}
 else if(m.t=='steal'&&S.phase=='ready'&&i%2==S.half&&canSteal()>=0)S.steal=1}
-function tick(dt){if(!S||S.phase=='wait'||S.phase=='end')return;
-if(S.phase=='pause'){if((S.wait-=dt)>0)return;S.msg='';if(S.outs>=3){S.outs=S.b=S.s=0;S.bases=[0,0,0];if(S.half&&S.inn>=3&&(S.score[0]!=S.score[1]||S.inn>=5)){S.phase='end';S.msg='경기 종료 '+S.score[0]+' : '+S.score[1];S.mid++;return}if(S.half)S.inn++;S.half^=1;S.msg='공수 교대';S.mid++}return ready()}
-if(S.phase=='pitch'){S.t+=dt;if(S.t<dur(S.pitch.type)+.7)return;const q=S.pitch;
+function bot(dt){S.pl.forEach((p,i)=>{const L=p.ai,q=S.pitch,R=()=>Math.random()-.5;if(L==null)return;
+if(S.phase=='ready'&&i==S.pit){if((S.think=(S.think||0)+dt)>1.6){S.think=0;act(i,{t:'pitch',type:Math.random()*P.length|0,x:R()*.6,y:.8+R()*.75})}}
+else if(S.phase=='pitch'&&i==S.bat){if(!S.plan||S.plan.id!=q.id)S.plan={id:q.id,go:Math.random()<(Math.abs(q.x)<.28&&q.y>.46&&q.y<1.14?.6+.1*L:.4-.15*L),p:1+R()*(.4-.1*L)/dur(q)};
+ if(S.plan.go&&S.t>=dur(q)*S.plan.p){S.plan.go=0;const e=.36-.07*L;act(i,{t:'swing',id:q.id,p:S.plan.p,x:R()*e,y:R()*e})}}
+else if(S.phase=='live'){if(i==S.bat)S.run+=dt*(4.6+.8*L);else if(S.has==i){keys[i]=[0,0];if((S.hold+=dt)>.6)act(i,{t:'throw'})}
+ else if(!S.thrown&&S.t>.45-.1*L){const B=S.ball,V=S.v,t=S.fly?(V[1]+Math.sqrt(V[1]*V[1]+19.6*B[1]))/9.8:0,f=S.f[i],x=B[0]+V[0]*t-f[0],z=B[2]+V[2]*t-f[1],d=Math.hypot(x,z),m=.75+.08*L;keys[i]=d>1?[x/d*m,z/d*m]:[0,0]}}})}
+function tick(dt){if(!S||S.phase=='wait'||S.phase=='end')return;bot(dt);
+if(S.phase=='pause'){if((S.wait-=dt)>0)return;S.msg='';if(S.outs>=3){S.outs=S.b=S.s=0;S.bases=[0,0,0];if(S.half&&S.inn>=3&&(S.score[0]!=S.score[1]||S.inn>=5)){S.winner=S.score[0]==S.score[1]?-1:S.score[0]>S.score[1]?0:1;S.phase='end';S.msg='경기 종료 '+S.score[0]+' : '+S.score[1];S.mid++;return}if(S.half)S.inn++;S.half^=1;S.msg='공수 교대';S.mid++}return ready()}
+if(S.phase=='pitch'){S.t+=dt;if(S.t<dur(S.pitch)+1)return;const q=S.pitch;
  if(Math.abs(q.x)<.28&&q.y>.46&&q.y<1.14)return strike();
  if(++S.b<4)return say('볼',.6);advance(1,1);nextBatter();return say('볼넷')}
 if(S.phase!='live')return;S.t+=dt;const B=S.ball,V=S.v;
-for(const i in S.f){const k=keys[i]||[0,0],f=S.f[i],sp=(S.fld<0?16:13)*dt/(Math.hypot(...k)||1);f[0]+=k[0]*sp;f[1]+=k[1]*sp}
+for(const i in S.f){const k=keys[i]||[0,0],f=S.f[i],sp=(S.fld<0?19:15)*(1+.06*S.pl[i].up[6])*dt/Math.max(1,Math.hypot(...k));f[0]+=k[0]*sp;f[1]+=k[1]*sp}
 const bases=Math.floor(S.run/27.4);if(bases>=4)return hit(4);
-if(S.thrown){const T=BASES[S.thrown==2?1:0],dx=T[0]-B[0],dz=T[1]-B[2],d=Math.hypot(dx,dz),st=34*dt;
+if(S.thrown){const T=BASES[S.thrown==2?1:0],dx=T[0]-B[0],dz=T[1]-B[2],d=Math.hypot(dx,dz),st=42*dt;
  if(d<=st){if(S.thrown==2){S.bases[0]=0;S.outs++;S.pl[S.pit].outs++;if(S.outs>=3){nextBatter();return say('2루 포스 아웃!')}S.thrown=1;S.dp=1;return}
   if(S.dp){S.pl[S.bat].ab++;if(!bases)return out('병살타!!',1);if(S.bases[2])score(1);S.bases=[1,0,S.bases[1]];nextBatter();return say('2루 아웃, 타자는 1루 세이프')}
   return bases?hit(Math.min(3,bases)):(S.pl[S.bat].ab++,out('1루 송구 아웃!',1))}
@@ -85,40 +91,45 @@ else{V[1]-=9.8*dt;for(let j=0;j<3;j++)B[j]+=V[j]*dt;
  if(B[1]<.1){B[1]=.1;S.fly=0;V[1]=V[1]<-3?-V[1]*.35:0;const fr=1-1.1*dt;V[0]*=fr;V[2]*=fr}
  const r=Math.hypot(B[0],B[2]);if(r>100){if(S.fly&&B[1]>3)return hit(4);B[0]*=100/r;B[2]*=100/r;V[0]*=-.3;V[2]*=-.3;S.fly=0}
  if(S.t>.35)for(const i in S.f){const f=S.f[i];if(Math.hypot(f[0]-B[0],f[1]-B[2])<3&&B[1]<2.8){if(S.fly){S.pl[S.bat].ab++;return out('플라이 아웃!')}S.has=+i;break}}}
-if(S.t>18)hit(Math.max(1,Math.min(3,bases)))}
+if(S.t>18){if(bases)return hit(Math.min(3,bases));S.pl[S.bat].ab++;out('주루 포기 아웃!')}}
 
 /* ---------- 네트워크 (PeerJS, 방장 = 심판) ---------- */
 const sync=()=>{conns.forEach((c,i)=>c.open&&c.send({S,me:i+1}));show()};
 const send=m=>host?(act(0,m),m.t!='keys'&&sync()):conn&&conn.open&&conn.send(m);
 const note=t=>$('lobby').innerHTML=t;
-$('start').onclick=()=>{const name=$('name').value.trim(),num=$('num').value;if(!name||num==='')return note('이름과 등번호를 입력하세요.');myInfo={name,num,team:$('team').value};Auth.profile(myInfo);$('setup').className='hide';$('modes').className='';note('')};
+$('start').onclick=()=>{const name=$('name').value.trim(),num=$('num').value;if(!name||num==='')return note('이름과 등번호를 입력하세요.');myInfo={name,num,team:$('team').value};Auth.profile(myInfo);Auth.shop($('shop'));$('setup').className='hide';$('modes').className='';note('')};
+const table=(mode,code)=>({phase:'wait',mode,code,pl:[newP(myInfo)],mid:0,pid:0,msg:'',inn:1,half:0,outs:0,b:0,s:0,score:[0,0],line:[[],[]],order:[0,0],bases:[0,0,0],f:{}});
+function loop(){let last=Date.now();const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'])));w.onmessage=()=>{const n=Date.now();tick(Math.min(.1,(n-last)/1000));last=n;sync()}}
+$('ai').onclick=()=>{myInfo.up=Auth.up();host=true;S=table(2);const L=+$('level').value;S.pl.push({...newP({name:'AI봇',num:99,team:1+Math.random()*10|0,up:Array(7).fill(L)}),ai:L});ready();S.msg='플레이 볼!';S.mid++;loop();sync()};
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const code=Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
- $('modes').className='hide';note('방 만드는 중…');peer=new Peer('kbo3d-'+code);
+ myInfo.up=Auth.up();$('modes').className='hide';note('방 만드는 중…');peer=new Peer('kbo3d-'+code);
  peer.on('error',e=>note('연결 오류: '+esc(e.type)+' (새로고침 해주세요)'));
- peer.on('open',()=>{host=true;S={phase:'wait',mode:+b.dataset.m,code,pl:[newP(myInfo)],mid:0,pid:0,msg:'',inn:1,half:0,outs:0,b:0,s:0,score:[0,0],line:[[],[]],order:[0,0],bases:[0,0,0],f:{}};
-  let last=Date.now();const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'])));w.onmessage=()=>{const n=Date.now();tick(Math.min(.1,(n-last)/1000));last=n;sync()}});
+ peer.on('open',()=>{host=true;S=table(+b.dataset.m,code);loop()});
  peer.on('connection',c=>{c.on('data',m=>{let i=conns.indexOf(c);
    if(m.t=='join'&&i<0){if(S.phase!='wait'||S.pl.length>=S.mode){c.send({full:1});return}conns.push(c);S.pl.push(newP(m.p));if(S.pl.length==S.mode){ready();S.msg='플레이 볼!';S.mid++}}else if(i>=0){act(i+1,m);if(m.t!='keys')sync()}});
   c.on('close',()=>{if(conns.includes(c)&&S.phase!='end'){S.phase='end';S.msg='상대가 나갔습니다';S.mid++}})})});
 $('join').onclick=()=>{const code=$('code').value.trim().toUpperCase();if(code.length!=5)return note('방 코드 5자리를 입력하세요.');note('입장 중…');
  if(peer)peer.destroy();peer=new Peer();peer.on('error',()=>note('방을 찾지 못했어요. 코드를 확인하세요.'));
- peer.on('open',()=>{conn=peer.connect('kbo3d-'+code,{reliable:true});conn.on('open',()=>{$('modes').className='hide';conn.send({t:'join',p:myInfo})});
+ peer.on('open',()=>{conn=peer.connect('kbo3d-'+code,{reliable:true});conn.on('open',()=>{$('modes').className='hide';myInfo.up=Auth.up();conn.send({t:'join',p:myInfo})});
   conn.on('data',m=>{if(m.full)return note('방이 가득 찼어요.');S=m.S;me=m.me;show()});
   conn.on('close',()=>{$('msg').textContent='방장과 연결이 끊겼습니다'})})};
 
 /* ---------- 화면 UI ---------- */
-let sel=0,aim=null,local={id:0},cache={};
+let sel=0,aim=null,local={id:0},cache={},paid=0;
 const html=(id,h)=>{if(cache[id]!=h){cache[id]=h;$(id).innerHTML=h}$(id).classList.remove('hide')};
 P.forEach((p,i)=>{const b=document.createElement('button');b.textContent=p[0]+' '+p[1];b.onclick=()=>pick(i);$('pitches').append(b)});
 function pick(i){sel=(i+P.length)%P.length;[...$('pitches').children].forEach((b,j)=>b.className=j==sel?'on':'')}pick(0);
 function show(){if(S.phase=='wait'){note(`<h2>방 코드: ${esc(S.code)}</h2><p>${S.pl.length} / ${S.mode}명</p>`+S.pl.map(p=>`<p>${esc(p.name)} #${p.num} (${TEAMS[p.team][0]})</p>`).join(''));return}
- $('menu').className='hide';const tn=s=>TEAMS[S.pl[s].team][0];
+ $('menu').className='hide';if(S.pitch&&local.id!=S.pitch.id)local={id:S.pitch.id,at:performance.now()+200};
+ if(S.phase=='end'&&!paid){paid=1;const ai=S.pl.find(p=>p.ai!=null),n=S.winner===me%2?(ai?40+ai.ai*30:100):0;if(n)Auth.award(n);
+  const b=document.createElement('button');b.textContent=(n?'승리! +'+n+'P · ':'')+'메뉴로';b.onclick=()=>location.reload();b.style.cssText='position:fixed;left:35%;width:30%;top:45%';document.body.append(b)}
+ const tn=s=>TEAMS[S.pl[s].team][0];
  const cols=Array.from({length:Math.max(3,S.inn)},(_,i)=>i),row=t=>`<tr><td>${tn(t)}</td>${cols.map(i=>`<td>${S.line[t][i]??(i<S.inn-1||(i==S.inn-1&&t<=S.half)?0:'')}</td>`).join('')}<th>${S.score[t]}</th></tr>`;
  html('board',`<b>${S.inn}회${S.half?'말':'초'}</b><table cellpadding="3"><tr><td></td>${cols.map(i=>`<td>${i+1}</td>`).join('')}<th>R</th></tr>${row(0)}${row(1)}</table>B ${S.b}  S ${S.s}  O ${S.outs}<br>주자 ${S.bases.map((v,i)=>v?i+1+'루':'').filter(Boolean).join(' ')||'없음'}`);
  const p=S.pl[me],pitching=S.half!=me%2,head=`<b>${esc(p.name)} #${p.num}</b><br>${TEAMS[p.team][0]}<br>`;
  html('card',head+((pitching?`탈삼진 ${p.k} · 아웃 ${p.outs}<br>투구수 ${p.np}`:`홈런 ${p.hr} · 안타 ${p.h} · 타점 ${p.rbi}<br>AVG ${p.ab?(p.h/p.ab).toFixed(3):'.000'}`)+Auth.track(p,S.phase)));
  $('pitches').classList.toggle('hide',me!=S.pit);
- html('tip',me==S.pit?'구종 선택(버튼, Q/E) → 존 주변 클릭해 투구 | 타구: WASD 이동, Space 1루 / 2키 2루(병살)':me==S.bat?'공이 흰 존에 올 때 공을 클릭 (아래를 치면 뜬공) | 친 뒤 F·J 번갈아 연타 | B 번트'+(bunt?' (켜짐)':'')+' | R 도루':me==S.fld?'야수: WASD 이동, Space 1루 송구':'대기 타자');
+ html('tip',me==S.pit?'구종 선택(버튼, Q/E) → 존 주변 클릭해 투구 | 타구: WASD 이동, Space 1루 / 2키 2루(병살)':me==S.bat?'날아오는 공이 흰 존에 올 때 공을 직접 클릭 (공 아래쪽 = 뜬공) | 친 뒤 F·J 번갈아 연타 | B 번트'+(bunt?' (켜짐)':'')+' | R 도루':me==S.fld?'야수: WASD 이동, Space 1루 송구':'대기 타자');
  $('msg').textContent=S.msg+(S.steal&&me%2==S.half?' 도루 준비!':'')+(S.phase=='live'&&me==S.bat?` ${S.run.toFixed(0)}m`:'')}
 
 /* ---------- 3D ---------- */
@@ -137,7 +148,7 @@ for(const s of[-1,1]){const l=mesh(new THREE.BoxGeometry(.12,.02,100),'#ffffff',
 for(let i=0;i<48;i++){const a=-Math.PI*.75+i/47*Math.PI*1.5,w=(r,h,y,c)=>{const m=mesh(new THREE.BoxGeometry(r*.1,h,1),c,Math.sin(a)*r,y,-Math.cos(a)*r);m.rotation.y=-a};w(101,3,1.5,'#0f3b2a');w(112,9,4.5,i%2?'#55606e':'#6b7786');w(124,8,12,i%2?'#44505c':'#596675')}
 const zone=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(.54,.66)),new THREE.LineBasicMaterial({color:'#ffffff'}));zone.position.set(0,.8,0);sc.add(zone);
 const ball=mesh(new THREE.SphereGeometry(.075,16,12),'#ffffff'),mark=mesh(new THREE.RingGeometry(1,1.4,24),'#ffc531');mark.rotation.x=-Math.PI/2;
-let men=[];
+let men=[];const runners=[0,1,2].map(i=>{const g=new THREE.Group();g.position.set([19.4,0,-19.4][i],0,[-19.4,-38.8,-19.4][i]);mesh(new THREE.CylinderGeometry(.3,.25,1.5),'#ffc531',0,.8,0,g);mesh(new THREE.SphereGeometry(.24,12,10),'#e8b98f',0,1.75,0,g);sc.add(g);return g});
 for(const[z,c,h]of[[1.1,'#25405f',.6],[1.9,'#222222',.85]]){const g=new THREE.Group();g.position.set(.75,0,z);g.scale.y=h;sc.add(g);mesh(new THREE.CylinderGeometry(.34,.28,.6),c,0,.7,0,g);mesh(new THREE.SphereGeometry(.24,12,10),'#333a44',0,1.55,0,g)}
 {const pos=[],col=[],k=new THREE.Color();for(let i=0;i<5000;i++){const a=(Math.random()-.5)*Math.PI*1.45,far=Math.random()<.5,rr=far?118+Math.random()*9:106+Math.random()*9;pos.push(Math.sin(a)*rr,far?16.3:9.3,-Math.cos(a)*rr);k.setHSL(Math.random(),.7,.65);col.push(k.r,k.g,k.b)}
 const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));sc.add(new THREE.Points(g,new THREE.PointsMaterial({size:.9,vertexColors:true})))}
@@ -167,7 +178,8 @@ const ray=new THREE.Raycaster(),V3=(...a)=>new THREE.Vector3(...a),look=V3(0,1,-
 function zonePoint(e){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);const o=ray.ray.origin,d=ray.ray.direction,t=-o.z/d.z;return{x:o.x+d.x*t,y:o.y+d.y*t}}
 R.domElement.onpointerdown=e=>{if(!S)return;const z=zonePoint(e);
  if(me==S.pit&&S.phase=='ready')send({t:'pitch',type:sel,...z});
- if(me==S.bat&&S.phase=='pitch'&&local.id==S.pitch.id&&!local.swung){const p=(performance.now()-local.at)/1000/dur(S.pitch.type);if(p>0){local.swung=1;send({t:'swing',id:local.id,p,bunt,...z})}}};
+ if(me==S.bat&&S.phase=='pitch'&&local.id==S.pitch.id&&!local.swung){const p=(performance.now()-local.at)/1000/dur(S.pitch);if(p>.55){local.swung=1;const px=v=>{v.project(cam);return[(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]},b=px(V3(...pitchPos(Math.min(p,1.2),S.pitch))),o=px(V3(0,.8,0)),ppm=Math.abs(px(V3(1,.8,0))[0]-o[0]);
+ send({t:'swing',id:local.id,p,bunt,x:(e.clientX-b[0])/ppm,y:(b[1]-e.clientY)/ppm})}}};
 let down={},bunt=false;
 function move(){send({t:'keys',x:(down.KeyD?1:0)-(down.KeyA?1:0),z:(down.KeyS?1:0)-(down.KeyW?1:0)})}
 onkeydown=e=>{if(!S||S.phase=='wait'||e.repeat)return;down[e.code]=1;if(e.code=='KeyF'||e.code=='KeyJ')send({t:'run',k:e.code});else if(e.code=='Space'){e.preventDefault();send({t:'throw'})}else if(e.code=='Digit2')send({t:'throw',to:2});else if(e.code=='KeyR')send({t:'steal'});else if(e.code=='KeyB'){bunt=!bunt;show()}else if(me==S.pit&&(e.code=='KeyQ'||e.code=='KeyE'))pick(sel+(e.code=='KeyE'?1:-1));else move()};
@@ -176,14 +188,14 @@ let prevPhase;
 function frame(){requestAnimationFrame(frame);if(S&&S.phase!='wait'){
  if(men.length!=S.pl.length)men=S.pl.map(man);
  if(prevPhase!=S.phase){prevPhase=S.phase;if(S.phase=='live')move()}
- if(S.pitch&&local.id!=S.pitch.id)local={id:S.pitch.id,at:performance.now()+200};
+ 
  men.forEach((m,i)=>{let x=(i%2?1:-1)*24,z=4;m.tag.visible=i!=me;m.bat.visible=i==S.bat&&S.phase!='live';
   if(i==S.bat){x=-.9;z=0;if(S.phase=='live'||S.run){const d=Math.min(S.run,109.6),k=Math.min(3,d/27.4|0),a=k?BASES[k-1]:[0,0],b=BASES[k],t=d/27.4-k;x=a[0]+(b[0]-a[0])*t;z=a[1]+(b[1]-a[1])*t}}
   else if(S.f[i]){[x,z]=S.f[i]}
   const to=V3(x,0,z),mv=m.position.distanceTo(to)>.15,w=mv?Math.sin(performance.now()/70)*.9:0;m.legs[0].rotation.x=w;m.legs[1].rotation.x=-w;m.arms[0].rotation.x=-w;m.arms[1].rotation.x=w;
   m.rotation.y+=((i==S.bat&&S.phase!='live'?(local.swung&&S.phase=='pitch'?3:1.2):0)-m.rotation.y)*.3;m.position.lerp(to,.35);m.bat.rotation.z=local.swung&&S.phase=='pitch'?-2.2:-.5});
- let b=S.ball;if(S.phase=='pitch'){const p=Math.max(0,(performance.now()-local.at)/1000/dur(S.pitch.type));b=pitchPos(Math.min(p,1.12),S.pitch)}
- ball.position.set(...b);sounds();if(S.phase=='live'||S.phase=='pitch'){pts.push(ball.position.clone());if(pts.length>18)pts.shift()}else pts=[];trail.geometry.dispose();trail.geometry=new THREE.BufferGeometry().setFromPoints(pts);zone.visible=S.phase!='live';
+ let b=S.ball;if(S.phase=='pitch'){const p=Math.max(0,(performance.now()-local.at)/1000/dur(S.pitch));b=pitchPos(Math.min(p,1.2),S.pitch)}
+ runners.forEach((g,i)=>g.visible=!!S.bases[i]);ball.position.set(...b);sounds();if(S.phase=='live'||S.phase=='pitch'){pts.push(ball.position.clone());if(pts.length>18)pts.shift()}else pts=[];trail.geometry.dispose();trail.geometry=new THREE.BufferGeometry().setFromPoints(pts);zone.visible=S.phase!='live';
  mark.visible=S.phase=='live'&&!!S.fly&&S.has<0&&!S.thrown;if(mark.visible){const v=S.v,t=(v[1]+Math.sqrt(v[1]*v[1]+19.6*b[1]))/9.8;mark.position.set(b[0]+v[0]*t,.15,b[2]+v[2]*t)}
  let c,l;if(S.phase=='live'){c=V3(b[0]*.5,24+Math.abs(b[2])*.2,b[2]*.35+22);l=V3(b[0],0,Math.min(-12,b[2]))}
  else if(me==S.pit){c=V3(2.6,3.8,-28);l=V3(0,.8,-4)}else{c=V3(0,1.7,3.3);l=V3(0,1,-9)}

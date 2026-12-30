@@ -1,5 +1,5 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>방구석 KBO 3D</title><link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f3b2a"><link rel="apple-touch-icon" href="icon-192.png">
+<title>방구석 슬러거</title><link rel="icon" href="icon-192.png"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f3b2a"><link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
 <style>
 body{margin:0;overflow:hidden;background:#0f3b2a;color:#f6f3e8;font-family:'Noto Sans KR',sans-serif;user-select:none}
@@ -25,7 +25,7 @@ body.m #pitches button{flex:0 0 auto;width:auto;padding:12px}body.m #tip{display
 </style></head><body>
 <div id="board" class="box hide"></div><div id="card" class="box hide"></div><div id="pitches" class="box hide"></div>
 <div id="msg"></div><div id="pad"><div id="stick" class="hide"></div><button id="rF" class="hide">달려 L</button><button id="rJ" class="hide">달려 R</button><button id="t1" class="hide">1루</button><button id="t2" class="hide">2루</button><button id="sl" class="hide">슬라이딩</button><button id="bu" class="hide">번트</button><button id="st" class="hide">도루</button></div><div id="tip" class="hide"></div>
-<div id="menu" class="box"><h1>방구석 KBO 3D</h1>
+<div id="menu" class="box"><h1>방구석 슬러거</h1>
 <div id="device"><p>어떤 기기로 하나요?</p><button data-d="pc">🖥️ 컴퓨터</button><button data-d="m">📱 휴대폰 (가로 화면 추천)</button></div>
 <div id="setup" class="hide"><p id="mine"></p><input id="name" placeholder="이름" maxlength="8"><input id="num" type="number" min="0" max="99" placeholder="등번호 (0~99)">
 <select id="team"></select><button id="start">게임 시작</button></div>
@@ -82,9 +82,12 @@ if(Math.random()<.45+(150-P[S.pitch.type][1])*.006){S.bases[i+1]=1;m+=' · 도�
 function score(n){S.score[S.half]+=n;S.line[S.half][S.inn-1]=(S.line[S.half][S.inn-1]||0)+n;S.pl[S.bat].rbi+=n}
 function advance(n,walk){let r=0;if(walk){if(S.bases[0]){if(S.bases[1]){if(S.bases[2])r++;S.bases[2]=1}S.bases[1]=1}S.bases[0]=1}
 else{const nb=[0,0,0];S.bases.forEach((v,i)=>{if(v)i+n>2?r++:nb[i+n]=1});if(n>3)r++;else if(n)nb[n-1]=1;S.bases=nb}score(r)}
-function nextBatter(){S.order[S.half]++;S.b=S.s=0}
+function nextBatter(){S.lastBat=S.bat;S.order[S.half]++;S.b=S.s=0}
 function out(m,adv){const p=S.pl[S.pit];p.outs++;S.outs++;if(adv&&S.outs<3){const b=[0,...S.bases.slice(0,2)];if(S.bases[2])score(1);S.bases=b}nextBatter();say(m)}
-function hit(n){const p=S.pl[S.bat];p.ab++;p.h++;if(n==4)p.hr++;advance(n);nextBatter();say(['','안타! (1루타)','2루타!','3루타!','홈런!!'][n],n==4?3:1.5)}
+const rpos=d=>{d=Math.min(d,109.6);const k=Math.min(3,d/27.4|0),a=k?BASES[k-1]:[0,0],b=BASES[k],t=d/27.4-k;return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]};
+const offBase=()=>Math.abs(S.run-27.4*Math.round(S.run/27.4));
+function replay(){S.rb=S.lastBat;S.rv=(S.rv||0)+1;S.wait=6.5}
+function hit(n){const p=S.pl[S.bat];p.ab++;p.h++;if(n==4)p.hr++;advance(n);nextBatter();say(['','안타! (1루타)','2루타!','3루타!','홈런!!'][n],n==4?3:1.5);if(n==4)replay()}
 function strike(foul,txt='스트라이크'){if(foul){if(S.s<2)S.s++;return say('파울',.6)}if(++S.s<3)return say(txt,.9);S.pl[S.bat].ab++;S.pl[S.pit].k++;out('삼진 아웃!')}
 function act(i,m){if(!S||!S.pl[i])return;const q=S.pitch;
 if(m.t=='pitch'&&S.phase=='ready'&&i==S.pit&&P[m.type]){const cl=(v,a,b)=>Math.max(a,Math.min(b,+v||0));
@@ -96,10 +99,10 @@ else if(m.t=='swing'&&S.phase=='pitch'&&i==S.bat&&m.id==q.id){
  if(Math.abs(e)>.14||d>.25)return strike(1)}
  const pow=Math.max(0,1-.5*Math.abs(e)/.14-.5*d/.25),a=Math.max(-.7,Math.min(.7,e*5-dx)),el=Math.max(-8,Math.min(60,14+dy*190))*Math.PI/180,v=19+pow*21+u[0]*1.2;
  const A=m.bunt?dx*2.5:a,E=m.bunt?-.1:el,W=m.bunt?8+Math.random()*4:v;S.ball=[0,q.y,0];S.v=[W*Math.cos(E)*Math.sin(A),W*Math.sin(E),-W*Math.cos(E)*Math.cos(A)];
- Object.assign(S,{phase:'live',t:0,fly:1,run:0,side:'',hold:0,slide:0,rest:0,msg:'쳤다! F·J 연타!',mid:S.mid+1})}
+ Object.assign(S,{phase:'live',t:0,fly:1,run:0,side:'',hold:0,still:0,last:0,slide:0,rest:0,msg:'쳤다! F·J 연타!',mid:S.mid+1})}
 else if(m.t=='slide'&&S.phase=='live'&&i==S.bat&&!(S.slide>0)&&!(S.rest>0)&&S.run>2){S.slide=.6;S.goal=(Math.floor(S.run/27.4)+1)*27.4}
 else if(m.t=='run'&&S.phase=='live'&&i==S.bat&&!(S.slide>0)&&!(S.rest>0)){if(S.side!=m.k){S.side=m.k;S.run+=.8*(1+.06*S.pl[i].up[2])}}
-else if(m.t=='keys'&&(i==S.pit||i==S.fld))keys[i]=[Math.sign(m.x)||0,Math.sign(m.z)||0];
+else if(m.t=='keys'&&(i==S.pit||i==S.fld))keys[i]=[Math.max(-1,Math.min(1,+m.x||0)),Math.max(-1,Math.min(1,+m.z||0))];
 else if(m.t=='throw'&&S.phase=='live'&&S.has==i&&!S.thrown){S.thrown=m.to==2&&S.bases[0]&&S.run<27.4?2:1;S.has=-1}
 else if(m.t=='steal'&&S.phase=='ready'&&i%2==S.half&&canSteal()>=0)S.steal=1}
 function bot(dt){S.pl.forEach((p,i)=>{const L=p.ai,q=S.pitch,R=()=>Math.random()-.5;if(L==null)return;
@@ -119,9 +122,11 @@ const bases=Math.floor(S.run/27.4);if(bases>=4)return hit(4);
 if(S.thrown){const T=BASES[S.thrown==2?1:0],dx=T[0]-B[0],dz=T[1]-B[2],d=Math.hypot(dx,dz),st=42*dt;
  if(d<=st){if(S.thrown==2){S.bases[0]=0;S.outs++;S.pl[S.pit].outs++;if(S.outs>=3){nextBatter();return say('2루 포스 아웃!')}S.thrown=1;S.dp=1;return}
   if(S.dp){S.pl[S.bat].ab++;if(!bases)return out('병살타!!',1);if(S.bases[2])score(1);S.bases=[1,0,S.bases[1]];nextBatter();return say('2루 아웃, 타자는 1루 세이프')}
-  return bases?hit(Math.min(3,bases)):(S.pl[S.bat].ab++,out('1루 송구 아웃!',1))}
+  const close=Math.abs(S.run-27.4)<2.5;if(bases){hit(Math.min(3,bases));if(close){S.msg='세이프! '+S.msg;replay()}}else{S.pl[S.bat].ab++;out('1루 송구 아웃!',1);if(close)replay()}return}
  B[0]+=dx/d*st;B[2]+=dz/d*st;B[1]+=(1.3-B[1])*.1;return}
-if(S.has>=0){const f=S.f[S.has];B[0]=f[0];B[1]=1.4;B[2]=f[1];if(!bases&&Math.hypot(f[0]-19.4,f[1]+19.4)<2.5){S.pl[S.bat].ab++;return out('1루 터치 아웃!',1)}}
+if(S.has>=0){const f=S.f[S.has];B[0]=f[0];B[1]=1.4;B[2]=f[1];
+ const R=rpos(S.run),off=offBase();if(S.run>2&&Math.hypot(f[0]-R[0],f[1]-R[1])<1.7){if(off>1.2){S.pl[S.bat].ab++;out('태그 아웃!',1);if(off<3.5)replay();return}if(bases&&(S.slide>0||S.rest>0)){hit(Math.min(3,bases));S.msg='세이프! '+S.msg;return replay()}}
+ if(S.run!=S.last){S.last=S.run;S.still=0}else if((S.still+=dt)>2.5&&bases&&off<=1.2)return hit(Math.min(3,bases));if(!bases&&Math.hypot(f[0]-19.4,f[1]+19.4)<2.5){S.pl[S.bat].ab++;return out('1루 터치 아웃!',1)}}
 else{V[1]-=9.8*dt;for(let j=0;j<3;j++)B[j]+=V[j]*dt;
  if(B[1]<.1){B[1]=.1;S.fly=0;V[1]=V[1]<-3?-V[1]*.35:0;const fr=1-1.1*dt;V[0]*=fr;V[2]*=fr}
  const r=Math.hypot(B[0],B[2]);if(r>100){if(S.fly&&B[1]>3)return hit(4);B[0]*=100/r;B[2]*=100/r;V[0]*=-.3;V[2]*=-.3;S.fly=0}
@@ -163,7 +168,7 @@ function show(){if(S.phase=='wait'){note(`<h2>방 코드: ${esc(S.code)}</h2><p>
  html('board',`<b>${S.inn}회${S.half?'말':'초'}</b><table cellpadding="3"><tr><td></td>${cols.map(i=>`<td>${i+1}</td>`).join('')}<th>R</th></tr>${row(0)}${row(1)}</table>B ${S.b}  S ${S.s}  O ${S.outs}<br>주자 ${S.bases.map((v,i)=>v?i+1+'루':'').filter(Boolean).join(' ')||'없음'}`);
  const p=S.pl[me],pitching=S.half!=me%2,head=`<b>${esc(p.name)} #${p.num}</b><br>${TEAMS[p.team][0]}<br>`;
  html('card',head+((pitching?`탈삼진 ${p.k} · 아웃 ${p.outs}<br>투구수 ${p.np}`:`홈런 ${p.hr} · 안타 ${p.h} · 타점 ${p.rbi}<br>AVG ${p.ab?(p.h/p.ab).toFixed(3):'.000'}`)+Auth.track(p,S.phase)));
- $('pitches').classList.toggle('hide',me!=S.pit);
+ $('pitches').classList.toggle('hide',me!=S.pit||(MOBILE&&S.phase!='ready'));
  html('tip',me==S.pit?'구종 선택(버튼, Q/E) → 존 주변 클릭해 투구 | 타구: WASD 이동, Space 1루 / 2키 2루(병살)':me==S.bat?'날아오는 공이 흰 존에 올 때 공을 직접 클릭 (공 아래쪽 = 뜬공) | 친 뒤 F·J 번갈아 연타, H 슬라이딩 | B 번트'+(bunt?' (켜짐)':'')+' | R 도루':me==S.fld?'야수: WASD 이동, Space 1루 송구':'대기 타자');
  pad();$('msg').textContent=S.msg+(S.steal&&me%2==S.half?' 도루 준비!':'')+(S.phase=='live'&&me==S.bat?` ${S.run.toFixed(0)}m · 다음 루까지 ${Math.max(0,(Math.floor(S.run/27.4)+1)*27.4-S.run).toFixed(0)}m`:'')}
 
@@ -225,21 +230,23 @@ R.domElement.onpointerdown=e=>{if(!S)return;const z=zonePoint(e);
  if(me==S.bat&&S.phase=='pitch'&&local.id==S.pitch.id&&!local.swung){const p=(performance.now()-local.at)/1000/dur(S.pitch);if(p>.55){local.swung=1;const px=v=>{v.project(cam);return[(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]},b=px(V3(...pitchPos(Math.min(p,1.2),S.pitch))),o=px(V3(0,.8,0)),ppm=Math.abs(px(V3(1,.8,0))[0]-o[0]);
  send({t:'swing',id:local.id,p,bunt,x:(e.clientX-b[0])/ppm*(MOBILE?.65:1),y:(b[1]-e.clientY)/ppm*(MOBILE?.65:1)})}}};
 let down={},bunt=false;
-function move(){send({t:'keys',x:(down.KeyD?1:0)-(down.KeyA?1:0),z:(down.KeyS?1:0)-(down.KeyW?1:0)})}
+let stick=[0,0],face=[0,1],sent='';
+function move(){if(!S||S.phase!='live'||(me!=S.pit&&me!=S.fld))return;const x=(down.KeyD?1:0)-(down.KeyA?1:0)+stick[0],f=(down.KeyW?1:0)-(down.KeyS?1:0)-stick[1],m={t:'keys',x:+(face[0]*f-face[1]*x).toFixed(1),z:+(face[1]*f+face[0]*x).toFixed(1)},k=m.x+','+m.z;if(k!=sent){sent=k;send(m)}}
+setInterval(move,80);
 onkeydown=e=>{if(!S||S.phase=='wait'||e.repeat)return;down[e.code]=1;if(e.code=='KeyF'||e.code=='KeyJ')send({t:'run',k:e.code});else if(e.code=='Space'){e.preventDefault();send({t:'throw'})}else if(e.code=='KeyH')send({t:'slide'});else if(e.code=='Digit2')send({t:'throw',to:2});else if(e.code=='KeyR')send({t:'steal'});else if(e.code=='KeyB'){bunt=!bunt;show()}else if(me==S.pit&&(e.code=='KeyQ'||e.code=='KeyE'))pick(sel+(e.code=='KeyE'?1:-1));else move()};
 onkeyup=e=>{delete down[e.code];if(S&&S.phase!='wait')move()};
 let MOBILE=false;document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{MOBILE=b.dataset.d=='m';document.body.classList.toggle('m',MOBILE);$('device').className='hide';$('setup').className=''});
 for(const[id,fn]of[['rF',()=>send({t:'run',k:'KeyF'})],['rJ',()=>send({t:'run',k:'KeyJ'})],['t1',()=>send({t:'throw'})],['t2',()=>send({t:'throw',to:2})],['st',()=>send({t:'steal'})],['sl',()=>send({t:'slide'})],['bu',()=>{bunt=!bunt;show()}]])$(id).onpointerdown=e=>{e.preventDefault();fn()};
-{const st=$('stick'),go=e=>{const q=st.getBoundingClientRect(),x=(e.clientX-q.x)/q.width*2-1,z=(e.clientY-q.y)/q.height*2-1;send({t:'keys',x:Math.abs(x)>.3?x:0,z:Math.abs(z)>.3?z:0})},stop=()=>send({t:'keys',x:0,z:0});
+{const st=$('stick'),go=e=>{const q=st.getBoundingClientRect(),x=(e.clientX-q.x)/q.width*2-1,z=(e.clientY-q.y)/q.height*2-1;stick=[Math.abs(x)>.3?Math.sign(x):0,Math.abs(z)>.3?Math.sign(z):0];move()},stop=()=>{stick=[0,0];move()};
 st.onpointerdown=e=>{st.setPointerCapture(e.pointerId);go(e)};st.onpointermove=e=>{if(e.buttons)go(e)};st.onpointerup=st.onpointercancel=stop}
 function pad(){const live=S.phase=='live',field=live&&(me==S.pit||me==S.fld),bat=me==S.bat,pre=S.phase=='ready'||S.phase=='pitch';
  for(const[id,on]of[['stick',field],['t1',field],['t2',field],['rF',live&&bat],['rJ',live&&bat],['sl',live&&bat],['bu',pre&&bat],['st',S.phase=='ready'&&me%2==S.half&&canSteal()>=0]])$(id).classList.toggle('hide',!(MOBILE&&on));$('bu').textContent=bunt?'번트 ON':'번트'}
-let prevPhase;
+let prevPhase,buf=[],rep=null,seen=0;
 function frame(){requestAnimationFrame(frame);if(S&&S.phase!='wait'){
  if(men.length!=S.pl.length)men=S.pl.map(man);
  if(!keepers.length)keepers=[[1.1,.65,'#25405f'],[1.9,.85,'#222222']].map(([z,h])=>{const g=man({team:0,name:'',num:''});g.position.set(.75,0,z);g.rotation.y=Math.PI;g.scale.y=h;g.tag.visible=g.bat.visible=false;return g});
  keepers.forEach(g=>g.visible=me==S.pit||S.phase=='live');
- if(prevPhase!=S.phase){prevPhase=S.phase;if(S.phase=='live')move()}
+ if(prevPhase!=S.phase){prevPhase=S.phase;if(S.phase=='live'){sent='';buf=[];face=[0,1]}}
  
  men.forEach((m,i)=>{let x=(i%2?1:-1)*24,z=4;m.tag.visible=i!=me;m.glove.visible=i!=S.bat;m.bat.visible=i==S.bat&&S.phase!='live';
   if(i==S.bat){x=-.9;z=0;if(S.phase=='live'||S.run){const d=Math.min(S.run,109.6),k=Math.min(3,d/27.4|0),a=k?BASES[k-1]:[0,0],b=BASES[k],t=d/27.4-k;x=a[0]+(b[0]-a[0])*t;z=a[1]+(b[1]-a[1])*t}}
@@ -248,13 +255,20 @@ function frame(){requestAnimationFrame(frame);if(S&&S.phase!='wait'){
   m.rotation.y+=((i==S.bat&&S.phase!='live'?(local.swung&&S.phase=='pitch'?3:1.2):0)-m.rotation.y)*.3;m.rotation.order='YXZ';if(i==S.bat&&S.phase=='live'){const n=BASES[Math.min(3,S.run/27.4|0)];m.rotation.y=Math.atan2(n[0]-x,n[1]-z)}
   m.rotation.x=i==S.bat&&S.slide>0?-1.35:0;if(i==S.bat&&S.slide>0)to.y=.25;m.position.lerp(to,.35);m.visible=!(i==me&&i==S.bat&&S.phase=='live');m.bat.rotation.z=local.swung&&S.phase=='pitch'?-2.2:-.5});
  let b=S.ball;if(S.phase=='pitch'){const p=Math.max(0,(performance.now()-local.at)/1000/dur(S.pitch));b=pitchPos(Math.min(p,1.2),S.pitch)}
- runners.forEach((g,i)=>g.visible=!!S.bases[i]);ball.position.set(...b);sounds();if(S.phase=='live'||S.phase=='pitch'){pts.push(ball.position.clone());if(pts.length>18)pts.shift()}else pts=[];trail.geometry.dispose();trail.geometry=new THREE.BufferGeometry().setFromPoints(pts);zone.visible=S.phase!='live';
+ runners.forEach((g,i)=>g.visible=!!S.bases[i]&&!rep);ball.position.set(...b);sounds();if(S.phase=='live'||S.phase=='pitch'){pts.push(ball.position.clone());if(pts.length>18)pts.shift()}else pts=[];trail.geometry.dispose();trail.geometry=new THREE.BufferGeometry().setFromPoints(pts);zone.visible=S.phase!='live';
  mark.visible=S.phase=='live'&&!!S.fly&&S.has<0&&!S.thrown;if(mark.visible){const v=S.v,t=(v[1]+Math.sqrt(v[1]*v[1]+19.6*b[1]))/9.8;mark.position.set(b[0]+v[0]*t,.15,b[2]+v[2]*t)}
  let c,l;if(S.phase=='live'){c=V3(b[0]*.5,24+Math.abs(b[2])*.2,b[2]*.35+22);l=V3(b[0],0,Math.min(-12,b[2]))}
  if(S.phase=='live'&&me==S.bat&&men[me]){const q=men[me].position,n=BASES[Math.min(3,S.run/27.4|0)],low=S.slide>0;
   c=V3(q.x,low?.55:1.7+Math.abs(Math.sin(S.run*1.6))*.08,q.z);l=V3(n[0],low?.3:1.1,n[1])}
- else if(S.phase!='live'&&me==S.pit){c=V3(2.6,3.8,-28);l=V3(0,.8,-4)}else{c=V3(0,1.7,3.3);l=V3(0,1,-9)}
- const fp=S.phase=='live'&&me==S.bat;cam.position.lerp(c,fp?.6:.22);look.lerp(l,fp?.5:.28);const fov=S.phase!='live'&&me==S.pit?28:fp?72:50;const F=cam.aspect<1?Math.min(85,fov*1.5):fov;if(cam.fov!=F){cam.fov=F;cam.updateProjectionMatrix()}}else{cam.position.set(0,14,20);look.set(0,0,-30)}
+ else if(S.phase!='live'&&me==S.pit){c=V3(1.5,3.5,-26);l=V3(0,MOBILE?-.6:1,MOBILE?-12:-8)}else{c=V3(0,1.7,3.3);l=V3(0,1,-9)}
+ const fp=S.phase=='live'&&me==S.bat;if(S.phase=='live'&&(me==S.pit||me==S.fld)&&men[me]){const q=men[me].position,T=S.has==me?[19.4,-19.4]:[b[0],b[2]],dx=T[0]-q.x,dz=T[1]-q.z,n=Math.hypot(dx,dz);if(n>2.5){const a=dx/n,z=dz/n,k=Math.hypot(face[0]+(a-face[0])*.08,face[1]+(z-face[1])*.08)||1;face=[(face[0]+(a-face[0])*.08)/k,(face[1]+(z-face[1])*.08)/k]}
+  c=V3(q.x-face[0]*7,4,q.z-face[1]*7);l=V3(q.x+face[0]*5,.8,q.z+face[1]*5)}const now=performance.now(),who=men[S.bat];
+ if(S.phase=='live'){buf.push({t:now,b:ball.position.clone(),m:men.map(m=>[m.position.clone(),m.rotation.x,m.rotation.y])});while(buf[0].t<now-2200)buf.shift()}
+ if(S.rv&&S.rv!=seen){seen=S.rv;if(buf.length>2)rep={at:now,d:buf.slice(),hr:/홈런/.test(S.msg)}}
+ if(rep){const t=rep.d[0].t+(now-rep.at)*.38,f=rep.d.find(v=>v.t>=t);if(!f||S.phase!='pause')rep=null;else{ball.position.copy(f.b);f.m.forEach((v,i)=>{const m=men[i];m.position.copy(v[0]);m.rotation.x=v[1];m.rotation.y=v[2];m.visible=true});
+  const o=rep.hr?f.b:f.m[S.rb??S.bat]?.[0]||f.b;c=V3(o.x+(rep.hr?14:5),o.y+(rep.hr?5:2.2),o.z+(rep.hr?22:6));l=V3(o.x,o.y+.6,o.z);const F2=rep.hr?45:38;if(cam.fov!=F2){cam.fov=F2;cam.updateProjectionMatrix()}$('msg').textContent='📹 슬로우 · '+S.msg}}
+ if(!rep&&S.phase=='pause')$('msg').textContent=S.msg;
+ cam.position.lerp(c,rep?.3:fp?.6:.22);look.lerp(l,rep?.4:fp?.5:.28);const fov=S.phase!='live'&&me==S.pit?34:fp?72:50;const F=cam.aspect<1?Math.min(85,fov*1.5):fov;if(cam.fov!=F){cam.fov=F;cam.updateProjectionMatrix()}}else{cam.position.set(0,14,20);look.set(0,0,-30)}
  cam.lookAt(look);R.render(sc,cam)}
 frame();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
